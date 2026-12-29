@@ -18,11 +18,10 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { normalizePriceRounding } from "@/lib/priceRounding";
-import { normalizeCompareAtPricelist, normalizePriceFields, normalizeExistingSalePolicy } from "@/lib/comparePrice";
+import { buildConfigPayload, knownChannels, knownLocation, sourceWithoutLocation } from "@/lib/shopifySources";
 import {
   DEFAULT_SCOPE_CONFIG, MOCK_COUNTS, MOCK_DELETED_IN_STORE, MOCK_LOCATIONS, MOCK_SYNC_JOBS, MOCK_UNMATCHED,
-  buildPricelistPriority, connKey, parsePriceFactor, shopLabel, useNow,
+  connKey, shopLabel, sourceName, useNow,
 } from "./shared";
 import { normalizeScope } from "./SourceConfigModal";
 import StoreOverview, { RenameStoreModal, StoreDetailsModal } from "./StoreOverview";
@@ -38,18 +37,13 @@ const EMPTY_COUNTS = { synced: 0, pending: 0, error: 0 };
 /**
  * Builds the panel's saved config from a connection record: `scopes[]` with every per-source
  * setting filled in (a source that doesn't set a value inherits the connection-level one, which
- * is how a legacy single-scope connection migrates), locations validated against the live list
- * once it is known.
+ * is how a legacy single-scope connection migrates), locations and channels checked against the
+ * live lists where those are known.
  */
-function makeConfig(conn, locs, pubs, validate, pricelists) {
+function makeConfig(conn, locs, pubs, pricelists) {
   const cfg = conn.config || {};
   const storedLoc = conn.shopifyLocationId ?? cfg.shopifyLocationId ?? null;
-  const validLoc = (id) => {
-    const want = id ?? storedLoc;
-    if (!validate) return want;
-    return locs.some((l) => l.id === want) ? want : (locs[0]?.id ?? null);
-  };
-  const validPubs = (ids) => (ids || []).filter((id) => (validate ? pubs.some((p) => p.id === id) : true));
+  const validLoc = (id) => knownLocation(id ?? storedLoc, locs);
   const base = { ...DEFAULT_SCOPE_CONFIG, ...Object.fromEntries(Object.entries(cfg).filter(([k]) => k in DEFAULT_SCOPE_CONFIG)) };
   const withCfg = (s, inheritBase) => {
     const pick = (k) => (s[k] !== undefined ? s[k] : base[k]);
@@ -62,7 +56,7 @@ function makeConfig(conn, locs, pubs, validate, pricelists) {
       compareAtPricelist: pick("compareAtPricelist"), priceFields: pick("priceFields"), existingSalePolicy: pick("existingSalePolicy"),
       variantOptionName: pick("variantOptionName"), titlePrefix: pick("titlePrefix"), reviewNewProducts: pick("reviewNewProducts"),
       pricelistPriority: s.pricelistPriority ?? (inheritBase ? cfg.pricelistPriority : undefined),
-      publicationIds: validPubs(s.publicationIds ?? (inheritBase ? cfg.publicationIds : [])),
+      publicationIds: knownChannels(s.publicationIds ?? (inheritBase ? cfg.publicationIds : []), pubs),
     }, pricelists);
   };
   const withSource = (s) => s && (s.exportConfigId || s.feedId);
@@ -71,52 +65,6 @@ function makeConfig(conn, locs, pubs, validate, pricelists) {
   else if (cfg.scope && withSource(cfg.scope)) scopes = [withCfg({ ...cfg.scope, locationId: storedLoc }, true)];
   else if (cfg.exportConfigId) scopes = [withCfg({ type: "export_config", exportConfigId: cfg.exportConfigId, locationId: storedLoc }, true)];
   return { scopes, shopifyLocationId: scopes[0]?.locationId ?? validLoc(storedLoc) };
-}
-
-/** The PUT body for a set of scopes: cleaned scopes + the first source mirrored to the top level. */
-function buildConfigPayload(scopes, previous) {
-  const cleanOne = (s) => ({
-    type: s.type,
-    ...(s.type === "own_source" ? { feedId: s.feedId } : { exportConfigId: s.exportConfigId }),
-    // Identity keys the Sources API set — sending them keeps a source's id stable across saves.
-    ...(s.id ? { id: s.id } : {}),
-    ...(s.name ? { name: s.name } : {}),
-    ...(typeof s.enabled === "boolean" ? { enabled: s.enabled } : {}),
-    locationId: s.locationId,
-    ownership: s.ownership ?? "stock_only",
-    syncStock: s.syncStock ?? true,
-    syncNewProducts: !!s.syncNewProducts,
-    syncPrices: !!s.syncPrices,
-    syncDescriptions: !!s.syncDescriptions,
-    syncImages: !!s.syncImages,
-    syncTags: s.syncTags ?? true,
-    priceVatMode: s.priceVatMode ?? "inclusive",
-    // Every pricing / creation field is always present so a source can never inherit another
-    // source's value through the connection-level fallback.
-    priceFactor: parsePriceFactor(s.priceFactor),
-    priceRounding: normalizePriceRounding(s.priceRounding),
-    futureDatedGuard: s.futureDatedGuard ?? true,
-    compareAtPricelist: normalizeCompareAtPricelist(s.compareAtPricelist),
-    priceFields: normalizePriceFields(s.priceFields),
-    existingSalePolicy: normalizeExistingSalePolicy(s.existingSalePolicy),
-    variantOptionName: (s.variantOptionName || "").trim(),
-    titlePrefix: (s.titlePrefix || "").trim(),
-    // Review before publish: new products are created as drafts for a person to approve.
-    reviewNewProducts: !!s.reviewNewProducts,
-    // Only the resolution-relevant fields; vat/valid_from are re-derived from the catalogue.
-    pricelistPriority: (s.pricelistPriority || []).map((p, i) => ({ name: p.name, enabled: p.enabled !== false, priority: p.priority ?? i })),
-    publicationIds: s.publicationIds || [],
-    ...(s.aiExportId ? { aiExportId: s.aiExportId } : {}),
-  });
-  const cleanScopes = scopes
-    .filter((s) => s.locationId && (s.type === "own_source" ? s.feedId : s.exportConfigId))
-    .map(cleanOne);
-  const first = cleanScopes[0] || (previous ? cleanOne(previous) : null);
-  const { type, exportConfigId, feedId, id, name, enabled, locationId, aiExportId, ...top } = first || {};
-  return {
-    shopifyLocationId: cleanScopes[0]?.locationId ?? null,
-    config: { ...top, scopes: cleanScopes },
-  };
 }
 
 export default function ConnectionPanel({
@@ -137,7 +85,7 @@ export default function ConnectionPanel({
   const [publishingEnabled, setPublishingEnabled] = useState(false);
   const [needsReconnect, setNeedsReconnect] = useState(false);
   const [detailLoaded, setDetailLoaded] = useState(isDemo);
-  const [config, setConfig] = useState(() => makeConfig(initialConn, isDemo ? MOCK_LOCATIONS : [], [], isDemo, pricelists));
+  const [config, setConfig] = useState(() => makeConfig(initialConn, isDemo ? MOCK_LOCATIONS : [], [], pricelists));
 
   /* ----- activity ----- */
   const [jobs, setJobs] = useState(isDemo ? MOCK_SYNC_JOBS : []);
@@ -225,7 +173,8 @@ export default function ConnectionPanel({
     (async () => {
       try {
         const res = await fetch(`/nextapi/export/shopify/connection/${initialConn._id}/detail`, { cache: "no-store" });
-        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return; // keep the optimistic seed
+        const data = await res.json();
         if (cancelled || !aliveRef.current) return;
         if (data.uninstalled) {
           onDisconnected?.(myKey, { tone: "error", text: `${shopLabel(initialConn.shopDomain)} was uninstalled in Shopify — removed from your stores.` });
@@ -239,7 +188,7 @@ export default function ConnectionPanel({
         setPublishingEnabled(Boolean(data.publishingEnabled));
         setNeedsReconnect(Boolean(data.needsReconnect));
         setConnection(conn);
-        setConfig(makeConfig(conn, locs, pubs, true, pricelists));
+        setConfig(makeConfig(conn, locs, pubs, pricelists));
       } catch {
         /* keep the optimistic seed */
       } finally {
@@ -272,6 +221,8 @@ export default function ConnectionPanel({
 
   /** PUT the given scope list. Resolves { ok } / { ok:false, error } — never throws. */
   const persistScopes = async (nextScopes) => {
+    const incomplete = sourceWithoutLocation(nextScopes);
+    if (incomplete) return { ok: false, error: `"${sourceName(incomplete, exportOptions, feedOptions)}" has no Shopify location. Choose one under Configure, or remove that source first.` };
     if (isDemo) {
       setConfig({ scopes: nextScopes, shopifyLocationId: nextScopes[0]?.locationId ?? null });
       return { ok: true };
