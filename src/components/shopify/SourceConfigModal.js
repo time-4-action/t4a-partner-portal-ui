@@ -17,6 +17,7 @@ import { ArrowUpRight, ChevronDown, ChevronUp, GripVertical, RefreshCw } from "l
 import Select from "../ui/Select";
 import { cn } from "@/lib/utils";
 import { input } from "@/lib/ui";
+import { normalizeScope, pricesLocked, sendsPrices } from "@/lib/shopifySources";
 import {
   ROUNDING_PRESETS, STEP_OPTIONS, normalizePriceRounding, applyPriceRounding, describePriceRounding,
   matchRoundingPreset, offsetOptionsForStep, roundingEndingLabel,
@@ -27,41 +28,8 @@ import {
 } from "@/lib/comparePrice";
 import {
   Badge, Button, Disclosure, Field, Modal, Note, OWNERSHIP_MODES, PRICE_FACTOR_DECIMALS, SYNC_FLAGS, Segmented, Toggle,
-  buildPricelistPriority, fmtDate, formatPriceFactor, parsePriceFactor, sourceName, useNow,
+  fmtDate, formatPriceFactor, parsePriceFactor, sourceName, useNow,
 } from "./shared";
-
-/** Coerces a scope into a complete, key-ordered object so two drafts compare by JSON. */
-export function normalizeScope(s, pricelists) {
-  return {
-    type: s.type === "own_source" ? "own_source" : "export_config",
-    exportConfigId: s.type === "own_source" ? undefined : (s.exportConfigId || undefined),
-    feedId: s.type === "own_source" ? (s.feedId || undefined) : undefined,
-    id: s.id || undefined,
-    name: s.name || undefined,
-    enabled: typeof s.enabled === "boolean" ? s.enabled : undefined,
-    locationId: s.locationId || null,
-    ownership: OWNERSHIP_MODES.some((m) => m.value === s.ownership) ? s.ownership : "stock_only",
-    syncStock: s.syncStock !== false,
-    syncNewProducts: !!s.syncNewProducts,
-    syncPrices: !!s.syncPrices,
-    syncDescriptions: !!s.syncDescriptions,
-    syncImages: !!s.syncImages,
-    syncTags: s.syncTags !== false,
-    priceVatMode: s.priceVatMode === "exclusive" ? "exclusive" : "inclusive",
-    priceFactor: parsePriceFactor(s.priceFactor),
-    priceRounding: normalizePriceRounding(s.priceRounding),
-    futureDatedGuard: s.futureDatedGuard !== false,
-    compareAtPricelist: normalizeCompareAtPricelist(s.compareAtPricelist),
-    priceFields: normalizePriceFields(s.priceFields),
-    existingSalePolicy: normalizeExistingSalePolicy(s.existingSalePolicy),
-    variantOptionName: (s.variantOptionName || "").trim(),
-    titlePrefix: (s.titlePrefix || "").trim(),
-    reviewNewProducts: !!s.reviewNewProducts,
-    pricelistPriority: buildPricelistPriority(pricelists, s.pricelistPriority).map((p, i) => ({ _id: p._id, name: p.name, vat: p.vat, valid_from: p.valid_from, enabled: p.enabled !== false, priority: i })),
-    publicationIds: Array.isArray(s.publicationIds) ? [...s.publicationIds] : [],
-    aiExportId: s.aiExportId || undefined,
-  };
-}
 
 const VAT_OPTIONS = [{ value: "inclusive", label: "Includes VAT" }, { value: "exclusive", label: "Excludes VAT" }];
 
@@ -79,7 +47,14 @@ export default function SourceConfigModal({
   const [open, setOpen] = useState({ content: false, creation: false, pricing: false, publishing: false });
   const nowTs = useNow();
 
-  const patch = (p) => setDraft((d) => ({ ...d, ...(typeof p === "function" ? p(d) : p) }));
+  // Without the catalogue's pricelists the stored choice stays, and prices can't be switched on for a
+  // source that has none.
+  const pricelistsMissing = !pricelists?.length;
+  const noPrices = pricesLocked(mode === "add" ? null : base, pricelists);
+  const patch = (p) => setDraft((d) => {
+    const next = { ...d, ...(typeof p === "function" ? p(d) : p) };
+    return noPrices && sendsPrices(next) ? { ...next, syncPrices: false } : next;
+  });
   const toggleOpen = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
   const stockOnly = draft.ownership === "stock_only";
@@ -120,6 +95,8 @@ export default function SourceConfigModal({
     return { from: money(from), to: money(applyPriceRounding(from, rounding)), onTarget: money(onTarget), onTargetOut: money(applyPriceRounding(onTarget, { ...rounding, alwaysAdvance: true })) };
   });
   const firstEnabledPricelist = draft.pricelistPriority.find((p) => p.enabled);
+  // The stored compare-at list stays a choice when it is not among the pricelists shown.
+  const compareAtNames = [...new Set([...draft.pricelistPriority.map((p) => p.name), base.compareAtPricelist].filter(Boolean))];
   const enabledPricelists = draft.pricelistPriority.filter((p) => p.enabled).length;
 
   /* ----- AI tags ----- */
@@ -250,10 +227,17 @@ export default function SourceConfigModal({
                     <span className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">{f.label}{f.slow && <Badge tone="warning">Slow</Badge>}</span>
                     <span className="block text-xs text-muted-foreground">{f.desc}</span>
                   </span>
-                  <Toggle checked={!!draft[f.key]} onChange={(v) => patch({ [f.key]: v })} ariaLabel={`Sync ${f.label}`} />
+                  <Toggle checked={!!draft[f.key]} onChange={(v) => patch({ [f.key]: v })} disabled={noPrices && f.key === "syncPrices"} ariaLabel={`Sync ${f.label}`} />
                 </li>
               ))}
             </ul>
+          )}
+          {!stockOnly && pricelistsMissing && (noPrices || draft.syncPrices) && (
+            <Note tone="warning" className="mt-2">
+              {noPrices
+                ? "The pricelists couldn't be loaded, so prices can't be synced for this source yet. Reload the page to try again."
+                : "The pricelists couldn't be loaded. The saved pricelists, their order and switches stay as they are."}
+            </Note>
           )}
         </section>
 
@@ -433,7 +417,7 @@ export default function SourceConfigModal({
                   <Field label="Compare-at price (sale)" hint="A second pricelist pushed as the struck-through “was” price. Same VAT, factor and rounding; only sent when higher than the selling price.">
                     <Select ariaLabel="Compare-at pricelist" value={draft.compareAtPricelist || ""} onChange={(e) => patch({ compareAtPricelist: normalizeCompareAtPricelist(e.target.value) })}>
                       <option value="">Off</option>
-                      {draft.pricelistPriority.map((pl) => <option key={pl._id} value={pl.name}>{pl.name}</option>)}
+                      {compareAtNames.map((name) => <option key={name} value={name}>{name}</option>)}
                     </Select>
                   </Field>
                   {draft.compareAtPricelist && draft.compareAtPricelist === firstEnabledPricelist?.name && (
@@ -534,7 +518,7 @@ function PricelistPriority({ rows, onChange, nowTs, futureGuard }) {
                 <span className={cn("truncate text-[13px] font-medium", pl.enabled ? "text-foreground" : "text-muted-foreground")}>{pl.name}</span>
                 {isFuture && futureGuard && <Badge tone="warning">Future · skipped</Badge>}
               </div>
-              <p className="text-[11px] text-muted-foreground">VAT {pl.vat}% · from {fmtDate(pl.valid_from)}</p>
+              {pl.vat != null && <p className="text-[11px] text-muted-foreground">VAT {pl.vat}% · from {fmtDate(pl.valid_from)}</p>}
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
               <button type="button" aria-label={`Move ${pl.name} up`} disabled={idx === 0} onClick={() => move(idx, idx - 1)} className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"><ChevronUp className="size-3.5" /></button>

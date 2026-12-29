@@ -16,9 +16,8 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, Loader2, MoreHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { btn, dialog, menuItem, popover } from "@/lib/ui";
-import { DEFAULT_PRICE_ROUNDING } from "@/lib/priceRounding";
-import { DEFAULT_EXISTING_SALE_POLICY, DEFAULT_PRICE_FIELDS } from "@/lib/comparePrice";
 import { PRICE_FACTOR_DECIMALS, parsePriceFactor } from "@/lib/priceFactor";
+import { DEFAULT_SCOPE_CONFIG } from "@/lib/shopifySources";
 import { connKey } from "@/lib/storeConnect";
 
 /* -------------------------------------------------------------------------- */
@@ -220,27 +219,6 @@ export function fmtDuration(startIso, endIso) {
 export { PRICE_FACTOR_DECIMALS, parsePriceFactor };
 export const formatPriceFactor = (n) => String(parsePriceFactor(n));
 
-/**
- * Merges the catalogue's real pricelists with a source's stored priority/enabled state: stored
- * names still in the catalogue keep their order + flag; new pricelists are appended; names gone
- * from the catalogue are dropped. Falls back to the demo template when the catalogue is empty.
- */
-export function buildPricelistPriority(available, stored) {
-  if (!available?.length) return MOCK_PRICELISTS.map((p, i) => ({ ...p, priority: i }));
-  const byName = new Map(available.map((p) => [p.name, p]));
-  const storedByName = new Map((stored || []).map((p) => [p.name, p]));
-  const orderedNames = (stored || [])
-    .filter((s) => byName.has(s.name))
-    .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
-    .map((s) => s.name);
-  const newNames = available.filter((p) => !storedByName.has(p.name)).map((p) => p.name);
-  return [...orderedNames, ...newNames].map((name, idx) => {
-    const a = byName.get(name);
-    const s = storedByName.get(name);
-    return { _id: name, name, vat: a?.vat ?? 0, valid_from: a?.valid_from ?? null, enabled: s ? s.enabled !== false : true, priority: idx };
-  });
-}
-
 /** Human name of a source scope (export name or feed brand). */
 export function sourceName(scope, exportOptions = [], feedOptions = []) {
   if (!scope) return "Source";
@@ -259,14 +237,6 @@ export const MOCK_PRICELISTS = [
   { _id: "pl_outlet2026", name: "Outlet Spring 2026", enabled: true, vat: 22, valid_from: "2026-02-01T00:00:00Z" },
   { _id: "pl_partner_net", name: "Partner Net", enabled: false, vat: 0, valid_from: "2024-01-01T00:00:00Z" },
 ];
-
-export const DEFAULT_SCOPE_CONFIG = {
-  ownership: "stock_only",
-  syncStock: true, syncNewProducts: false, syncPrices: false, syncDescriptions: false, syncImages: false, syncTags: true,
-  priceVatMode: "inclusive", priceFactor: 1, priceRounding: { ...DEFAULT_PRICE_ROUNDING }, futureDatedGuard: true,
-  compareAtPricelist: null, priceFields: DEFAULT_PRICE_FIELDS, existingSalePolicy: DEFAULT_EXISTING_SALE_POLICY,
-  variantOptionName: "", titlePrefix: "", publicationIds: [], reviewNewProducts: false,
-};
 
 export const MOCK_CONNECTION = {
   shopDomain: "patrik-international.myshopify.com",

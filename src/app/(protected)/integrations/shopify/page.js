@@ -81,7 +81,7 @@ async function getAiExports(userRoles, userId) {
 }
 
 // Fetch the distinct pricelists in the catalogue so the pricing panel seeds from real names
-// (not mock). Empty on failure → the panel falls back to its demo template.
+// (not mock). Empty on failure → every source keeps the pricelists it has stored.
 async function getShopifyPricelists() {
   try {
     const { token } = await auth0.getAccessToken();

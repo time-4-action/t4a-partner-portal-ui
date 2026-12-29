@@ -18,12 +18,11 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { buildConfigPayload, knownChannels, knownLocation, sourceWithoutLocation } from "@/lib/shopifySources";
+import { buildConfigPayload, makeConfig, normalizeScope, pricesLocked, sendsPrices, sourceWithoutLocation } from "@/lib/shopifySources";
 import {
-  DEFAULT_SCOPE_CONFIG, MOCK_COUNTS, MOCK_DELETED_IN_STORE, MOCK_LOCATIONS, MOCK_SYNC_JOBS, MOCK_UNMATCHED,
+  MOCK_COUNTS, MOCK_DELETED_IN_STORE, MOCK_LOCATIONS, MOCK_SYNC_JOBS, MOCK_UNMATCHED,
   connKey, shopLabel, sourceName, useNow,
 } from "./shared";
-import { normalizeScope } from "./SourceConfigModal";
 import StoreOverview, { RenameStoreModal, StoreDetailsModal } from "./StoreOverview";
 import SourcesSection from "./SourcesSection";
 import SourceConfigModal from "./SourceConfigModal";
@@ -33,39 +32,6 @@ import ApiAccessSection from "./ApiAccessSection";
 import DangerZone from "./DangerZone";
 
 const EMPTY_COUNTS = { synced: 0, pending: 0, error: 0 };
-
-/**
- * Builds the panel's saved config from a connection record: `scopes[]` with every per-source
- * setting filled in (a source that doesn't set a value inherits the connection-level one, which
- * is how a legacy single-scope connection migrates), locations and channels checked against the
- * live lists where those are known.
- */
-function makeConfig(conn, locs, pubs, pricelists) {
-  const cfg = conn.config || {};
-  const storedLoc = conn.shopifyLocationId ?? cfg.shopifyLocationId ?? null;
-  const validLoc = (id) => knownLocation(id ?? storedLoc, locs);
-  const base = { ...DEFAULT_SCOPE_CONFIG, ...Object.fromEntries(Object.entries(cfg).filter(([k]) => k in DEFAULT_SCOPE_CONFIG)) };
-  const withCfg = (s, inheritBase) => {
-    const pick = (k) => (s[k] !== undefined ? s[k] : base[k]);
-    return normalizeScope({
-      ...s,
-      locationId: validLoc(s.locationId),
-      ownership: pick("ownership"), syncStock: pick("syncStock"), syncNewProducts: pick("syncNewProducts"), syncPrices: pick("syncPrices"),
-      syncDescriptions: pick("syncDescriptions"), syncImages: pick("syncImages"), syncTags: pick("syncTags"),
-      priceVatMode: pick("priceVatMode"), futureDatedGuard: pick("futureDatedGuard"), priceFactor: pick("priceFactor"), priceRounding: pick("priceRounding"),
-      compareAtPricelist: pick("compareAtPricelist"), priceFields: pick("priceFields"), existingSalePolicy: pick("existingSalePolicy"),
-      variantOptionName: pick("variantOptionName"), titlePrefix: pick("titlePrefix"), reviewNewProducts: pick("reviewNewProducts"),
-      pricelistPriority: s.pricelistPriority ?? (inheritBase ? cfg.pricelistPriority : undefined),
-      publicationIds: knownChannels(s.publicationIds ?? (inheritBase ? cfg.publicationIds : []), pubs),
-    }, pricelists);
-  };
-  const withSource = (s) => s && (s.exportConfigId || s.feedId);
-  let scopes = [];
-  if (Array.isArray(cfg.scopes) && cfg.scopes.length) scopes = cfg.scopes.filter(withSource).map((s) => withCfg(s, false));
-  else if (cfg.scope && withSource(cfg.scope)) scopes = [withCfg({ ...cfg.scope, locationId: storedLoc }, true)];
-  else if (cfg.exportConfigId) scopes = [withCfg({ type: "export_config", exportConfigId: cfg.exportConfigId, locationId: storedLoc }, true)];
-  return { scopes, shopifyLocationId: scopes[0]?.locationId ?? validLoc(storedLoc) };
-}
 
 export default function ConnectionPanel({
   connection: initialConn, variant = "standard", exportOptions, feedOptions = [], aiExportOptions = [], pricelists,
@@ -246,11 +212,14 @@ export default function ConnectionPanel({
     ownership: "create_then_handoff", syncStock: true, syncNewProducts: true, syncPrices: true, syncDescriptions: true, syncImages: true, syncTags: true,
     publicationIds: publications.map((p) => p.id),
     ...preset,
+    ...(pricesLocked(null, pricelists) ? { syncPrices: false } : {}),
   }, pricelists);
 
   const openAdd = (preset) => setConfigModal({ mode: "add", initial: newScopeDefaults(preset) });
   const openEdit = (index) => setConfigModal({ mode: "edit", index, initial: scopes[index] });
   const saveFromModal = async (draft) => {
+    const stored = configModal.mode === "add" ? null : scopes[configModal.index];
+    if (sendsPrices(draft) && pricesLocked(stored, pricelists)) return { ok: false, error: "Prices can't be synced until the pricelists are loaded." };
     const next = configModal.mode === "add" ? [...scopes, draft] : scopes.map((s, i) => (i === configModal.index ? draft : s));
     const res = await persistScopes(next);
     if (res.ok) onNotice?.({ tone: "success", text: configModal.mode === "add" ? "Source added." : "Source settings saved." });
