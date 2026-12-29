@@ -6,7 +6,11 @@ const apiUrl = process.env.EXPORT_API_URL || "http://localhost:4000";
 
 async function getAllowedExports(userRoles, userId) {
     try {
-        const res = await fetch(`${apiUrl}/exports`, { cache: "no-store" });
+        const { token } = await auth0.getAccessToken();
+        const res = await fetch(`${apiUrl}/exports`, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+        });
         if (!res.ok) return [];
         const data = await res.json();
         const all = data?.data ?? [];

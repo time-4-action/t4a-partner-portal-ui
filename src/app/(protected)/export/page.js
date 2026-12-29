@@ -33,7 +33,9 @@ async function getProducts() {
 // If `users` is set, only the listed Auth0 user IDs may see the export.
 async function getAllowedExports(userRoles, userId) {
   try {
+    const { token } = await auth0.getAccessToken();
     const res = await fetch(`${apiUrl}/exports`, {
+      headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
     if (!res.ok) return null;
