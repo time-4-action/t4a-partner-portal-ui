@@ -107,7 +107,9 @@ export default function SourcesSection({
                   </div>
                   <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
                     <dt className="text-muted-foreground">Location</dt>
-                    <dd className="truncate text-foreground">{loc || (detailLoaded ? <span className="text-amber-fg">Not set</span> : <span className="text-muted-foreground">Loading…</span>)}</dd>
+                    <dd className="truncate text-foreground">{loc || (!detailLoaded ? <span className="text-muted-foreground">Loading…</span>
+                      : s.locationId ? <span className="text-muted-foreground">Saved, not readable from Shopify right now</span>
+                      : <span className="text-amber-fg">Not set</span>)}</dd>
                     <dt className="text-muted-foreground">Ownership</dt>
                     <dd className="text-foreground">{mode.short}</dd>
                     <dt className="text-muted-foreground">Syncs</dt>

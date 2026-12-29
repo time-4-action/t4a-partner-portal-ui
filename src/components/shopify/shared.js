@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { btn, dialog, menuItem, popover } from "@/lib/ui";
 import { DEFAULT_PRICE_ROUNDING } from "@/lib/priceRounding";
 import { DEFAULT_EXISTING_SALE_POLICY, DEFAULT_PRICE_FIELDS } from "@/lib/comparePrice";
+import { PRICE_FACTOR_DECIMALS, parsePriceFactor } from "@/lib/priceFactor";
+import { connKey } from "@/lib/storeConnect";
 
 /* -------------------------------------------------------------------------- */
 /*  Constants                                                                  */
@@ -145,7 +147,7 @@ export function runResultChips(counts) {
 /* -------------------------------------------------------------------------- */
 
 /** A stable per-connection key: the Mongo id for a real store, the domain for the demo store. */
-export const connKey = (c) => c._id || c.shopDomain;
+export { connKey };
 /** Store name without the ".myshopify.com" suffix. */
 export const shopLabel = (domain) => (domain || "").replace(/\.myshopify\.com$/, "") || domain || "—";
 /** What a store is called in the UI: its display name, else the bare domain. */
@@ -215,17 +217,7 @@ export function fmtDuration(startIso, endIso) {
 }
 
 // ── Price factor ──────────────────────────────────────────────────────────────
-// The multiplier every pushed price is run through. Keeps up to 6 decimals so an exchange rate
-// stays exact; `1` means "leave prices as they are".
-export const PRICE_FACTOR_DECIMALS = 6;
-
-/** Parses typed input into a stored factor — tolerates "11,4" / "11." and never persists ≤ 0. */
-export const parsePriceFactor = (text) => {
-  const n = Number(String(text ?? "").trim().replace(",", "."));
-  if (!Number.isFinite(n) || n <= 0) return 1;
-  const p = 10 ** PRICE_FACTOR_DECIMALS;
-  return Math.round(Math.min(n, 1_000_000) * p) / p;
-};
+export { PRICE_FACTOR_DECIMALS, parsePriceFactor };
 export const formatPriceFactor = (n) => String(parsePriceFactor(n));
 
 /**
