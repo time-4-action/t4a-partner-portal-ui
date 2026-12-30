@@ -16,6 +16,7 @@
  */
 
 import { auth0 } from "./lib/auth0";
+import { loginStop } from "./lib/login-check";
 import { NextResponse } from "next/server";
 
 const ROLES_CLAIM = "https://time-4-action.com/roles";
@@ -29,6 +30,33 @@ const PROTECTED_PREFIXES = ["/product", "/export", "/categories", "/integrations
 
 function isProtectedPath(pathname) {
   return PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
+}
+
+// Seconds before its end at which the token for the backend is renewed.
+const RENEW_BEFORE = 60;
+// After a renewal without an answer the next one waits 10 seconds, so an outage doesn't slow
+// every request down.
+const RETRY_MS = 10_000;
+let quietUntil = 0;
+
+/**
+ * Renews the token for the backend when it is about to end, and saves it in the session cookie of
+ * this response. The pages ask for the token too (getAccessToken()), but a Server Component can't
+ * write cookies: a token renewed there is lost, and the refresh token it used up works only once.
+ *
+ * @returns {Promise<boolean>} false when the login behind this session has ended
+ */
+async function renewToken(request, response, { refreshToken, expiresAt }) {
+  if (!refreshToken || expiresAt - Date.now() / 1000 > RENEW_BEFORE || Date.now() < quietUntil) return true;
+  try {
+    await auth0.getAccessToken(request, response, { refresh: true });
+  } catch (error) {
+    if (error.cause?.code === "invalid_grant") return false;
+    // The login doesn't answer: the page opens without data from the backend, as before.
+    quietUntil = Date.now() + RETRY_MS;
+    console.error("[proxy] could not renew the token:", error.cause?.message ?? error.message);
+  }
+  return true;
 }
 
 /**
@@ -64,6 +92,9 @@ export async function proxy(request) {
     return authResponse;
   }
 
+  const stop = await loginStop(request, session.tokenSet?.idToken);
+  if (stop) return stop;
+
   const roles = session.user[ROLES_CLAIM] ?? [];
 
   if (!roles.includes(REQUIRED_ROLE)) {
@@ -77,6 +108,14 @@ export async function proxy(request) {
       dest.searchParams.set("reason", "shopify");
     }
     return NextResponse.redirect(dest);
+  }
+
+  if (!(await renewToken(request, authResponse, session.tokenSet))) {
+    const { pathname, search } = request.nextUrl;
+    if (pathname.startsWith("/nextapi/")) return NextResponse.json({ error: "Log in again." }, { status: 401 });
+    const loginUrl = new URL("/auth/login", request.url);
+    loginUrl.searchParams.set("returnTo", pathname + search);
+    return NextResponse.redirect(loginUrl);
   }
 
   return authResponse;
@@ -100,6 +139,7 @@ export async function proxy(request) {
  */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|healthz).*)",
+    // Each by its exact path, so nothing that only starts like one of these skips the checks.
+    "/((?!_next/static/|_next/image$|favicon\\.ico$|sitemap\\.xml$|robots\\.txt$|healthz$).*)",
   ],
 };

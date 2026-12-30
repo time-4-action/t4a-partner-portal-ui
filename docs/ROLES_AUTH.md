@@ -127,6 +127,24 @@ export async function proxy(request: NextRequest) {
 
 ---
 
+### This portal: `src/proxy.js`
+
+The gate here asks for the `export` role. Two more things happen in it, in this order:
+
+1. **Does the login still count?** (`src/lib/login-check.js`, before the role) With an `AUTH0_DOMAIN` ending in `.auth0.com`
+   nothing is asked. With another login service it is asked at most once a minute per login (twice when no answer comes), so a block, a logout, a new password,
+   another email or other roles take effect within a minute: pages go to `/auth/login`, `/nextapi/` answers 401. If the
+   service doesn't answer, people checked in the last 10 minutes go on and everyone else gets an error page (503); the
+   log says why (`[login-check]`). Visitors without a login are not affected.
+2. **Renew the backend token** (after the role) in its last minute, saved in the session cookie of the response. Pages
+   can't do that: a Server Component can't write cookies, so a token renewed there would be lost, and the refresh token
+   it used up may work only once. If renewing is refused the person goes through the login again.
+
+To switch the login only settings change: `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_AUDIENCE` and a new
+`AUTH0_SECRET`, which ends the old sessions, together with `AUTH0_ISSUER_BASE_URL` of the API. Back: restore the old values.
+
+---
+
 ## 6. Session & User Identity in API Routes
 
 All API routes use the same pattern to identify the current user:

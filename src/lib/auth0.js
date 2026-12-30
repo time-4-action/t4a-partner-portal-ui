@@ -28,7 +28,15 @@ import { Auth0Client } from '@auth0/nextjs-auth0/server';
  */
 const ROLES_CLAIM = "https://time-4-action.com/roles";
 
+// The library wants the bare host name, without https:// in front or a slash at the end.
+const domain = (process.env.AUTH0_DOMAIN ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "");
+
 export const auth0 = new Auth0Client({
+    domain: domain || undefined,
     authorizationParameters: {
         scope: "openid profile email offline_access",
         // audience must be set so getAccessToken() returns a JWT the backend can verify.
