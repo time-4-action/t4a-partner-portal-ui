@@ -1,18 +1,20 @@
+import { IMAGE_SOURCES } from "./src/lib/imageHosts.js";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "**",
-        pathname: "/**",
-      },
-      {
-        protocol: "http",
-        hostname: "**",
-        pathname: "/**",
-      },
-    ],
+    // The picture service is for product pictures only.
+    remotePatterns: IMAGE_SOURCES.map(({ hostname, path }) => ({
+      protocol: "https",
+      hostname,
+      port: "",
+      pathname: `${path}**`,
+      search: "",
+    })),
+    // Next checks the address it is given, not the one a redirect leads to.
+    maximumRedirects: 0,
+    // No local paths. Next adds the pictures imported in the code itself.
+    localPatterns: [],
   },
   output: "standalone",
   async redirects() {

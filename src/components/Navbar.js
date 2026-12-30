@@ -37,6 +37,7 @@ import {
   Menu,
   X,
 } from "lucide-react";
+import brandLogo from "@/assets/brand-logo.png";
 import ThemeToggle from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
 
@@ -110,10 +111,15 @@ function NavBadge({ label, className = "" }) {
 }
 
 function UserAvatar({ user, size }) {
-  if (user?.picture) {
+  const [failed, setFailed] = useState(false);
+  if (user?.picture && !failed) {
+    // A plain img: the picture sits wherever the login provider keeps it, and the
+    // picture service loads product pictures only.
     return (
-      <Image
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
         src={user.picture}
+        onError={() => setFailed(true)}
         alt={user.name ?? "avatar"}
         width={size}
         height={size}
@@ -247,7 +253,8 @@ export default function Navbar() {
   const brand = (compact) => (
     <Link href="/" className="flex items-center gap-2.5 min-w-0">
       <Image
-        src="https://imgs.pnvnet.si/img/615/301/75/2/c/www.patrikinternational.com/assets/page_info/0308183001671536508.png"
+        src={brandLogo}
+        unoptimized
         alt="Patrik International"
         width={120}
         height={60}

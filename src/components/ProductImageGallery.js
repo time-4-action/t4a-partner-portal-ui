@@ -15,7 +15,7 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
+import ProductImage from '@/components/ProductImage';
 
 /**
  * Product Image Gallery Component
@@ -125,7 +125,7 @@ const ProductImageGallery = ({ images, altText }) => {
           </>
         )}
 
-        <Image
+        <ProductImage
           src={safeImages[currentIndex].url}
           alt={`${altText} image ${currentIndex + 1}`}
           width={1200}
@@ -146,7 +146,7 @@ const ProductImageGallery = ({ images, altText }) => {
               aria-label={`Go to image ${slideIndex + 1}`}
               className={`h-14 w-14 shrink-0 overflow-hidden rounded-md border bg-card transition-colors ${currentIndex === slideIndex ? 'border-accent-brand' : 'border-border hover:border-input'}`}
             >
-              <Image src={img.url} alt="" width={112} height={112} className="h-full w-full object-cover" />
+              <ProductImage src={img.url} alt="" width={112} height={112} iconClassName="w-5 h-5" className="h-full w-full object-cover" />
             </button>
           ))}
           {hiddenCount > 0 && (
