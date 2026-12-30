@@ -24,7 +24,8 @@ async function hash(text) {
     return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
 export async function loginStillTrue(idToken) {
-    const domain = process.env.AUTH0_DOMAIN ?? "";
+    // As people write it: https:// in front, a slash at the end or capitals mean the same domain.
+    const domain = (process.env.AUTH0_DOMAIN ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
     if (!domain || domain.endsWith(".auth0.com"))
         return "yes";
     if (!idToken)

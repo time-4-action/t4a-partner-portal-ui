@@ -86,13 +86,16 @@ test("without a login the protected pages lead to it and the public ones open", 
 });
 
 test("the login check asks nobody while Auth0 is the login", async () => {
-  loginWith("export");
-  assert.equal((await open("/export")).next, true);
+  for (const domain of ["tenant.eu.auth0.com", "tenant.eu.auth0.com/", "https://Tenant.EU.Auth0.com/", ""]) {
+    process.env.AUTH0_DOMAIN = domain;
+    loginWith("export");
+    assert.equal((await open("/export")).next, true, domain);
+  }
   assert.deepEqual(asked, []);
 });
 
 test("the login check asks once for a login that counts", async () => {
-  process.env.AUTH0_DOMAIN = "login.example.com";
+  process.env.AUTH0_DOMAIN = "https://Login.example.com/";
   answer(() => Response.json({ active: true }));
   loginWith("export");
   assert.equal((await open("/export")).next, true);
