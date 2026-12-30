@@ -132,4 +132,4 @@ The `/integrations/shopify` page manages any number of connected Shopify stores;
 - The layout.js inside `(protected)` enforces authentication for all nested routes
 
 ### Image Configuration
-Next.js Image component allows: `imgs.pnvnet.si`, `www.patrikinternational.com/assets/**`, `via.placeholder.com`, `s.gravatar.com`, `lh3.googleusercontent.com`, `encrypted-tbn0.gstatic.com`
+The picture service (`next/image`) is for product pictures only and loads from the addresses in `src/lib/imageHosts.js` (https, no query, no redirects). Use `ProductImage` for them: it shows a placeholder for any other address and for a picture that fails to load. The app's own pictures live in `src/assets/` and are shown with `unoptimized`; the profile picture is a plain `img`.
