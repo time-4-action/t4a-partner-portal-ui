@@ -139,6 +139,7 @@ export async function proxy(request) {
  */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|healthz).*)",
+    // Each by its exact path, so nothing that only starts like one of these skips the checks.
+    "/((?!_next/static/|_next/image$|favicon\\.ico$|sitemap\\.xml$|robots\\.txt$|healthz$).*)",
   ],
 };

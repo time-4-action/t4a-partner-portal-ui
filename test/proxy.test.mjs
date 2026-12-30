@@ -79,6 +79,20 @@ test("someone with a login needs the export role on every page and route", async
   }
 });
 
+test("the role is asked for whatever a path starts or ends with", async () => {
+  for (const path of ["/export/x.png", "/categories/favicon.ico", "/nextapi/exports/x.svg", "/nextapi/x.ico", "/x.png", "/healthzx", "/healthz/x", "/favicon.icox", "/_next/image/x"]) {
+    assert.equal(matches({ config, url: path }), true, path);
+    loginWith("ai");
+    assert.equal((await open(path)).to, "/unauthorized", path);
+  }
+});
+
+test("images, icons and the health check open without a login", async () => {
+  for (const path of ["/healthz", "/favicon.ico", "/_next/static/chunks/a.js", "/_next/image?url=%2Fnext.svg&w=64&q=75"]) assert.equal(matches({ config, url: path }), false, path);
+  fakes.session = null;
+  for (const file of readdirSync("public")) assert.equal((await open(`/${file}`)).next, true, file);
+});
+
 test("without a login the protected pages lead to it and the public ones open", async () => {
   fakes.session = null;
   assert.equal((await open("/integrations/shopify?connect=1&shop=test.myshopify.com")).to, "/auth/login?returnTo=%2Fintegrations%2Fshopify%3Fconnect%3D1%26shop%3Dtest.myshopify.com");
