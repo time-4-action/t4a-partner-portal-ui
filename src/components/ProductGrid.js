@@ -17,9 +17,9 @@
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useDebounce } from "use-debounce";
-import Image from "next/image";
 import { Search, X, LayoutGrid, List } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
+import ProductImage, { PlaceholderImg } from "@/components/ProductImage";
 import { cn } from "@/lib/utils";
 import { input } from "@/lib/ui";
 
@@ -132,16 +132,6 @@ function scoreProduct(product, rawQuery) {
 }
 
 // Fallback artwork when a product (and its variants) have no image.
-function PlaceholderImg() {
-  return (
-    <div className="w-full h-full flex items-center justify-center bg-muted">
-      <svg className="w-10 h-10 text-muted-foreground/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-      </svg>
-    </div>
-  );
-}
-
 /**
  * Product Card Component
  *
@@ -177,7 +167,7 @@ function ProductCard({
       >
         <div className="relative w-14 h-14 shrink-0 rounded-lg overflow-hidden bg-muted">
           {imgSrc ? (
-            <Image src={imgSrc} alt={product.product_name} fill sizes="56px" className="object-cover" />
+            <ProductImage src={imgSrc} alt={product.product_name} fill sizes="56px" className="object-cover" />
           ) : (
             <PlaceholderImg />
           )}
@@ -215,7 +205,7 @@ function ProductCard({
     >
       <div className="relative aspect-square bg-muted">
         {imgSrc ? (
-          <Image src={imgSrc} alt={product.product_name} fill sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw" className="object-cover group-hover:scale-105 transition-transform duration-300" />
+          <ProductImage src={imgSrc} alt={product.product_name} fill sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw" className="object-cover group-hover:scale-105 transition-transform duration-300" />
         ) : (
           <PlaceholderImg />
         )}

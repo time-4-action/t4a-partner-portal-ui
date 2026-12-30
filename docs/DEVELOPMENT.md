@@ -715,22 +715,17 @@ app.use(cors({
 ### Image Loading Fails
 
 **Remote Images Not Loading**:
-- Check `next.config.mjs` has correct `remotePatterns`
+- A grey placeholder means the address is not in `src/lib/imageHosts.js`, or the picture is gone
 - Verify image URLs are HTTPS (not HTTP)
 - Check image source allows cross-origin requests
 
 **Example Fix**:
 ```javascript
-// next.config.mjs
-images: {
-  remotePatterns: [
-    {
-      protocol: 'https',
-      hostname: 'imgs.pnvnet.si',
-      pathname: '/**',
-    },
-  ],
-}
+// src/lib/imageHosts.js
+export const IMAGE_SOURCES = [
+  // ...
+  { hostname: "pictures.example.com", path: "/products/" },
+];
 ```
 
 ### localStorage Not Working
