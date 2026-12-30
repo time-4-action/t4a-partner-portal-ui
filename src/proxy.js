@@ -16,6 +16,7 @@
  */
 
 import { auth0 } from "./lib/auth0";
+import { loginStop } from "./lib/login-check";
 import { NextResponse } from "next/server";
 
 const ROLES_CLAIM = "https://time-4-action.com/roles";
@@ -63,6 +64,9 @@ export async function proxy(request) {
     }
     return authResponse;
   }
+
+  const stop = await loginStop(request, session.tokenSet?.idToken);
+  if (stop) return stop;
 
   const roles = session.user[ROLES_CLAIM] ?? [];
 
