@@ -24,7 +24,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import { cn } from "@/lib/utils";
 import { btn, countPill } from "@/lib/ui";
 import { claimErrorText, connKey, connectErrorText, panelKey, withClaimedStore } from "@/lib/storeConnect";
-import { Button, MOCK_AI_EXPORTS, MOCK_CONNECTION, MOCK_CONNECTION_2, MOCK_EXPORTS, Modal, Toasts, shopLabel } from "./shopify/shared";
+import { Button, MOCK_AI_EXPORTS, MOCK_CONNECTION, MOCK_CONNECTION_2, MOCK_EXPORTS, MOCK_PRICELISTS, Modal, Toasts, shopLabel } from "./shopify/shared";
 import StoreSwitcher from "./shopify/StoreSwitcher";
 import ConnectionPanel from "./shopify/ConnectionPanel";
 import { ConnectStore, ResumeConnect } from "./shopify/ConnectStore";
@@ -49,8 +49,6 @@ export default function ShopifyIntegrationPage({
   const isDemo = initialConnections === null;
   const isPrerelease = variant === "prerelease";
   const seedConnections = isDemo ? [MOCK_CONNECTION, MOCK_CONNECTION_2] : initialConnections;
-  const exportOptions = isDemo && initialExports.length === 0 ? MOCK_EXPORTS : initialExports;
-  const aiExportOptions = isDemo && initialAiExports.length === 0 ? MOCK_AI_EXPORTS : initialAiExports;
 
   const [connections, setConnections] = useState(seedConnections);
   const [selectedKey, setSelectedKey] = useState(() => {
@@ -76,6 +74,13 @@ export default function ShopifyIntegrationPage({
 
   const showConnect = adding || connections.length === 0;
   const selected = connections.find((c) => connKey(c) === selectedKey) || connections[0] || null;
+
+  // Example options belong to the example stores only. A store claimed while those are shown is real
+  // and gets the real lists, also when they are empty.
+  const demoOr = (real, example) => (selected && !selected._id && real.length === 0 ? example : real);
+  const exportOptions = demoOr(initialExports, MOCK_EXPORTS);
+  const aiExportOptions = demoOr(initialAiExports, MOCK_AI_EXPORTS);
+  const pricelists = demoOr(initialPricelists, MOCK_PRICELISTS);
 
   // URL params the portal can arrive with — handled once, then stripped so a refresh can't replay:
   //   ?shopify=connected|error  OAuth outcome (API redirect after install)
@@ -221,7 +226,7 @@ export default function ShopifyIntegrationPage({
             exportOptions={exportOptions}
             feedOptions={initialFeeds}
             aiExportOptions={aiExportOptions}
-            pricelists={initialPricelists}
+            pricelists={pricelists}
             addSourceId={addSourceId}
             onAddSourceConsumed={() => setAddSourceId(null)}
             onNotice={notify}
