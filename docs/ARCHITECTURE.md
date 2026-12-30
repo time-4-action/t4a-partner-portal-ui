@@ -520,14 +520,15 @@ import Image from "next/image";
 **Remote Image Domains** (`next.config.mjs`):
 ```javascript
 images: {
-  remotePatterns: [
-    { protocol: "https", hostname: "imgs.pnvnet.si" },
-    { protocol: "https", hostname: "www.patrikinternational.com" },
-    { protocol: "https", hostname: "s.gravatar.com" },
-    { protocol: "https", hostname: "lh3.googleusercontent.com" },
-  ],
+  // The addresses are listed once, in src/lib/imageHosts.js
+  remotePatterns: IMAGE_SOURCES.map(/* https, this folder, no query */),
+  maximumRedirects: 0,
+  localPatterns: [],
 }
 ```
+
+Product pictures use `ProductImage`, which shows a placeholder for any other address and for a
+picture that fails to load.
 
 ### Code Splitting
 
