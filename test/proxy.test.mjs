@@ -145,6 +145,7 @@ test("a refused renewal leads to the login, a login service that is away does no
     throw new Error("no answer");
   };
   assert.equal((await open("/export")).next, true);
+  assert.equal((await open("/nextapi/exports")).next, true); // tried again after 10 seconds, not for every request
   assert.deepEqual(logged, ["[proxy] could not renew the token: no answer"]);
 });
 

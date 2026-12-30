@@ -34,6 +34,10 @@ function isProtectedPath(pathname) {
 
 // Seconds before its end at which the token for the backend is renewed.
 const RENEW_BEFORE = 60;
+// After a renewal without an answer the next one waits 10 seconds, so an outage doesn't slow
+// every request down.
+const RETRY_MS = 10_000;
+let quietUntil = 0;
 
 /**
  * Renews the token for the backend when it is about to end, and saves it in the session cookie of
@@ -43,12 +47,13 @@ const RENEW_BEFORE = 60;
  * @returns {Promise<boolean>} false when the login behind this session has ended
  */
 async function renewToken(request, response, { refreshToken, expiresAt }) {
-  if (!refreshToken || expiresAt - Date.now() / 1000 > RENEW_BEFORE) return true;
+  if (!refreshToken || expiresAt - Date.now() / 1000 > RENEW_BEFORE || Date.now() < quietUntil) return true;
   try {
     await auth0.getAccessToken(request, response, { refresh: true });
   } catch (error) {
     if (error.cause?.code === "invalid_grant") return false;
     // The login doesn't answer: the page opens without data from the backend, as before.
+    quietUntil = Date.now() + RETRY_MS;
     console.error("[proxy] could not renew the token:", error.cause?.message ?? error.message);
   }
   return true;
