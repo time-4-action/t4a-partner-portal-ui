@@ -132,7 +132,7 @@ export async function proxy(request: NextRequest) {
 The gate here asks for the `export` role. Two more things happen in it, in this order:
 
 1. **Does the login still count?** (`src/lib/login-check.js`, before the role) With an `AUTH0_DOMAIN` ending in `.auth0.com`
-   nothing is asked. With another login service it is asked at most once a minute per login, so a block, a logout, a new password,
+   nothing is asked. With another login service it is asked at most once a minute per login (twice when no answer comes), so a block, a logout, a new password,
    another email or other roles take effect within a minute: pages go to `/auth/login`, `/nextapi/` answers 401. If the
    service doesn't answer, people checked in the last 10 minutes go on and everyone else gets an error page (503); the
    log says why (`[login-check]`). Visitors without a login are not affected.

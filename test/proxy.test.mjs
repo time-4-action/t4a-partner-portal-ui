@@ -163,6 +163,17 @@ test("a refused renewal leads to the login, a login service that is away does no
   assert.deepEqual(logged, ["[proxy] could not renew the token: no answer"]);
 });
 
+for (const [what, first] of [["lost", () => { throw new Error("no answer"); }], ["a 502", () => new Response("", { status: 502 })]]) {
+  test(`the login check asks a second time when the first answer is ${what}`, async () => {
+    process.env.AUTH0_DOMAIN = "login.example.com";
+    answer(() => (asked.length === 1 ? first() : Response.json({ active: true })));
+    loginWith("export");
+    assert.equal((await open("/export")).next, true);
+    assert.equal(asked.length, 2);
+    assert.deepEqual(logged, []);
+  });
+}
+
 // Last: after a failed question the check waits 10 seconds before it asks again.
 test("without an answer from the login service there is an error page", async () => {
   process.env.AUTH0_DOMAIN = "login.example.com";
@@ -170,6 +181,6 @@ test("without an answer from the login service there is an error page", async ()
   loginWith("export");
   assert.equal((await open("/export")).status, 503);
   assert.equal((await open("/nextapi/exports")).status, 503);
-  assert.equal(asked.length, 1);
+  assert.equal(asked.length, 2); // both for the first page, none for the second
   assert.deepEqual(logged, ["[login-check] the login service answered 502"]);
 });
