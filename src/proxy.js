@@ -32,6 +32,28 @@ function isProtectedPath(pathname) {
   return PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
 }
 
+// Seconds before its end at which the token for the backend is renewed.
+const RENEW_BEFORE = 60;
+
+/**
+ * Renews the token for the backend when it is about to end, and saves it in the session cookie of
+ * this response. The pages ask for the token too (getAccessToken()), but a Server Component can't
+ * write cookies: a token renewed there is lost, and the refresh token it used up works only once.
+ *
+ * @returns {Promise<boolean>} false when the login behind this session has ended
+ */
+async function renewToken(request, response, { refreshToken, expiresAt }) {
+  if (!refreshToken || expiresAt - Date.now() / 1000 > RENEW_BEFORE) return true;
+  try {
+    await auth0.getAccessToken(request, response, { refresh: true });
+  } catch (error) {
+    if (error.cause?.code === "invalid_grant") return false;
+    // The login doesn't answer: the page opens without data from the backend, as before.
+    console.error("[proxy] could not renew the token:", error.cause?.message ?? error.message);
+  }
+  return true;
+}
+
 /**
  * Middleware proxy function that delegates to Auth0's middleware handler
  * and enforces the `export` role gate on all protected routes.
@@ -81,6 +103,14 @@ export async function proxy(request) {
       dest.searchParams.set("reason", "shopify");
     }
     return NextResponse.redirect(dest);
+  }
+
+  if (!(await renewToken(request, authResponse, session.tokenSet))) {
+    const { pathname, search } = request.nextUrl;
+    if (pathname.startsWith("/nextapi/")) return NextResponse.json({ error: "Log in again." }, { status: 401 });
+    const loginUrl = new URL("/auth/login", request.url);
+    loginUrl.searchParams.set("returnTo", pathname + search);
+    return NextResponse.redirect(loginUrl);
   }
 
   return authResponse;
